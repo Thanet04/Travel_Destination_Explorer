@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Event Finder",
-  description: "Event Finder",
+  title: "Holiday Calendar",
+  description: "Holiday Calendar",
 };
 
 export default function RootLayout({
