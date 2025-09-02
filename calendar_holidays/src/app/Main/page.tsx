@@ -1,35 +1,86 @@
 "use client";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
+import thLocale from "@fullcalendar/core/locales/th";
 import Navbar from "../components/Navbar";
+import { countries, searchCountries } from "../data/countries";
+import { translateHolidays, uiText, calendarButtonText, formatDisplayDate } from "@/lib/i18n";
 
 export default function Main() {
   const [country, setCountry] = useState("TH");
   const [year, setYear] = useState(new Date().getFullYear());
   const [language, setLanguage] = useState("TH");
   const [holidays, setHolidays] = useState([]);
+  const [rawHolidays, setRawHolidays] = useState([]);
   const [loading, setLoading] = useState(false);
   const [viewMode, setViewMode] = useState("calendar");
   const [theme, setTheme] = useState("light");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [showCountryDropdown, setShowCountryDropdown] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage] = useState(10);
 
   const years = Array.from({ length: 6 }, (_, i) => 2023 + i);
+
+  // ฟังก์ชันค้นหาประเทศ
+  const filteredCountries = searchCountries(searchTerm);
+
+  // ฟังก์ชันเลือกประเทศ
+  const selectCountry = (countryCode: string, countryName?: string) => {
+    setCountry(countryCode);
+    setSearchTerm(countryName || "");
+    setShowCountryDropdown(false);
+  };
+
+  // ปิด dropdown เมื่อคลิกนอก
+  const countrySearchRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const handleDocMouseDown = (e: MouseEvent) => {
+      if (countrySearchRef.current && !countrySearchRef.current.contains(e.target as Node)) {
+        setShowCountryDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleDocMouseDown);
+    return () => document.removeEventListener("mousedown", handleDocMouseDown);
+  }, []);
+
+  // ฟังก์ชัน pagination
+  const indexOfLastItem = currentPage * itemsPerPage;
+  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
+  const currentHolidays = holidays.slice(indexOfFirstItem, indexOfLastItem);
+  const totalPages = Math.ceil(holidays.length / itemsPerPage);
+
+  const goToPage = (pageNumber: number) => {
+    setCurrentPage(pageNumber);
+  };
+
+  const goToNextPage = () => {
+    if (currentPage < totalPages) {
+      setCurrentPage(currentPage + 1);
+    }
+  };
+
+  const goToPrevPage = () => {
+    if (currentPage > 1) {
+      setCurrentPage(currentPage - 1);
+    }
+  };
 
   const fetchHolidays = async () => {
     setLoading(true);
     try {
       const res = await fetch(
-        `https://calendarific.com/api/v2/holidays?api_key=Bj7CkwPT9FLO8WOYNKGt5wCX5osfwsXF&country=${country}&year=${year}&language=${language}`
+        `https://calendarific.com/api/v2/holidays?api_key=Bj7CkwPT9FLO8WOYNKGt5wCX5osfwsXF&country=${country}&year=${year}`
       );
       const data = await res.json();
-      setHolidays(
-        (data?.response?.holidays || []).map((h: any) => ({
-          title: h.name,
-          date: h.date.iso,
-          description: h.description,
-        }))
-      );
+      const items = (data?.response?.holidays || []).map((h: any) => ({
+        title: h.name,
+        date: h.date.iso,
+        description: h.description,
+      }));
+      setRawHolidays(items);
     } catch (err) {
       console.error("Error fetching holidays:", err);
     } finally {
@@ -37,10 +88,28 @@ export default function Main() {
     }
   };
 
+  useEffect(() => {
+    fetchHolidays();
+  }, [country, year]);
+  useEffect(() => {
+    const updateLanguage = async () => {
+      if ((rawHolidays as any[]).length === 0) return;
+      setLoading(true);
+      const items = await translateHolidays(rawHolidays as any, language as any);
+      setHolidays(items as any);
+      setLoading(false);
+    };
+
+    updateLanguage();
+  }, [language, rawHolidays]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setCurrentPage(1); 
     fetchHolidays();
   };
+
+
 
   return (
     <div
@@ -50,7 +119,6 @@ export default function Main() {
           : "bg-white text-black min-h-screen"
       }
     >
-      {/* Navbar */}
       <Navbar
         theme={theme}
         setTheme={setTheme}
@@ -59,18 +127,64 @@ export default function Main() {
       />
 
       <div className="w-full max-w-5xl mx-auto px-4 py-6 space-y-6">
-        {/* Search Form */}
         <form
           onSubmit={handleSubmit}
-          className="flex flex-col md:flex-row gap-3 justify-center"
+          className="flex flex-col md:flex-row gap-3 justify-end"
         >
-          <input
-            type="text"
-            value={country}
-            onChange={(e) => setCountry(e.target.value.toUpperCase())}
-            placeholder="ใส่รหัสประเทศ (เช่น TH, US, JP)"
-            className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
+
+           <div ref={countrySearchRef} className="relative country-search">
+             <input
+               type="text"
+               value={searchTerm}
+               onChange={(e) => {
+                 setSearchTerm(e.target.value);
+                 setShowCountryDropdown(true);
+               }}
+               onFocus={() => setShowCountryDropdown(true)}
+               placeholder={loading ? uiText(language as any).loading : uiText(language as any).searchCountry}
+               onKeyDown={(e) => {
+                 if (e.key === "Enter") {
+                   e.preventDefault();
+                   const list: any[] = (searchTerm ? filteredCountries : countries) as any[];
+                   if (list.length > 0) {
+                     const c: any = list[0];
+                     selectCountry(c.code, language === "TH" ? c.nameThai : c.name);
+                   }
+                 } else if (e.key === "Escape") {
+                   setShowCountryDropdown(false);
+                 }
+               }}
+               className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 w-full md:w-64"
+             />
+
+             {showCountryDropdown && (
+               <div className="absolute z-10 w-full mt-1 bg-white dark:bg-gray-800 border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                 {(searchTerm ? filteredCountries : countries).length > 0 ? (
+                   (searchTerm ? filteredCountries : countries).map((country) => (
+                     <div
+                       key={country.code}
+                       onClick={() =>
+                        selectCountry(
+                          country.code,
+                          language === "TH" ? country.nameThai : country.name
+                        )
+                      }
+                       className="px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer border-b border-gray-200 dark:border-gray-600 last:border-b-0"
+                     >
+                       <div className="font-medium">{country.code}</div>
+                       <div className="text-sm text-gray-600 dark:text-gray-400">
+                         {language === "TH" ? country.nameThai : country.name}
+                       </div>
+                     </div>
+                   ))
+                 ) : (
+                   <div className="px-4 py-2 text-gray-500 dark:text-gray-400">
+                     {uiText(language as any).noCountry}
+                   </div>
+                 )}
+               </div>
+             )}
+           </div>
 
           <select
             value={year}
@@ -84,15 +198,29 @@ export default function Main() {
             ))}
           </select>
 
-          <button
-            type="submit"
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          >
-            ค้นหา
-          </button>
+            <button 
+             type="button"
+             className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700" 
+             onClick={() => {
+               setSearchTerm("");
+               setShowCountryDropdown(false);
+               setHolidays([]);
+               setLoading(false);
+               setViewMode("calendar");
+               setCurrentPage(1);
+             }}
+           >
+            {uiText(language as any).clear}
+           </button>  
+
+           <button
+             type="submit"
+             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+           >
+            {uiText(language as any).search}
+           </button>
         </form>
 
-        {/* Switch View Buttons */}
         <div className="flex justify-center gap-4">
           <button
             onClick={() => setViewMode("calendar")}
@@ -102,7 +230,7 @@ export default function Main() {
                 : "bg-gray-200 text-gray-700 hover:bg-gray-300"
             }`}
           >
-            ปฏิทิน
+           {uiText(language as any).calendar}
           </button>
           <button
             onClick={() => setViewMode("list")}
@@ -112,44 +240,99 @@ export default function Main() {
                 : "bg-gray-200 text-gray-700 hover:bg-gray-300"
             }`}
           >
-            รายการ
+            {uiText(language as any).list}
           </button>
         </div>
 
-        {/* Results */}
         {loading ? (
-          <p className="text-center text-gray-500">⏳ กำลังโหลด...</p>
+          <p className="text-center text-gray-500">⏳{uiText(language as any).loading}</p>
         ) : (
           <>
             {viewMode === "calendar" ? (
               <FullCalendar
                 plugins={[dayGridPlugin, interactionPlugin]}
+                locales={[thLocale]}
+                locale={language === "TH" ? "th" : "en"}
+                headerToolbar={{ left: "prev,next today", center: "title", right: "dayGridMonth,dayGridWeek" }}
+                buttonText={calendarButtonText(language as any)}
                 initialView="dayGridMonth"
                 events={holidays}
                 height="auto"
               />
-            ) : (
-              <div className="mt-6 grid gap-4">
-                {holidays.length > 0 ? (
-                  holidays.map((h: any, idx: number) => (
-                    <div
-                      key={idx}
-                      className="p-4 border rounded-xl shadow-sm bg-white dark:bg-gray-800"
-                    >
-                      <h2 className="font-bold text-lg text-gray-800 dark:text-gray-200">{h.title}</h2>
-                      <p className="text-sm text-gray-600 dark:text-gray-300">
-                        {h.date}
-                      </p>
-                      <p className="text-gray-800 dark:text-gray-200">
-                        {h.description}
-                      </p>
+                         ) : (
+               <div className="mt-6">
+                 {holidays.length > 0 ? (
+                   <>
+                     <div className="grid gap-4 mb-6">
+                       {currentHolidays.map((h: any, idx: number) => (
+                         <div
+                           key={idx}
+                           className="p-4 border rounded-xl shadow-sm bg-white dark:bg-gray-800"
+                         >
+                           <h2 className="font-bold text-lg text-gray-800 dark:text-gray-200">{h.title}</h2>
+                           <p className="text-sm text-gray-600 dark:text-gray-300">
+                             {formatDisplayDate(h.date, language as any)}
+                           </p>
+                           <p className="text-gray-800 dark:text-gray-200">
+                             {h.description}
+                           </p>
+                         </div>
+                       ))}
+                     </div>
+
+                     {totalPages > 1 && (
+                       <div className="flex justify-center items-center gap-2 mt-6">
+                         <button
+                           onClick={goToPrevPage}
+                           disabled={currentPage === 1}
+                           className={`px-3 py-2 rounded-lg ${
+                             currentPage === 1
+                               ? "bg-gray-300 text-gray-500 cursor-not-allowed"
+                               : "bg-blue-600 text-white hover:bg-blue-700"
+                           }`}
+                         >
+                          {uiText(language as any).prev}
+                         </button>
+
+                         <div className="flex gap-1">
+                           {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                             <button
+                               key={page}
+                               onClick={() => goToPage(page)}
+                               className={`px-3 py-2 rounded-lg ${
+                                 currentPage === page
+                                   ? "bg-blue-600 text-white"
+                                   : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+                               }`}
+                             >
+                               {page}
+                             </button>
+                           ))}
+                         </div>
+
+                         <button
+                           onClick={goToNextPage}
+                           disabled={currentPage === totalPages}
+                           className={`px-3 py-2 rounded-lg ${
+                             currentPage === totalPages
+                               ? "bg-gray-300 text-gray-500 cursor-not-allowed"
+                               : "bg-blue-600 text-white hover:bg-blue-700"
+                           }`}
+                         >
+                          {uiText(language as any).next}
+                         </button>
+                       </div>
+                     )}
+
+                     <div className="text-center text-sm text-gray-600 dark:text-gray-400 mt-2">
+                      {uiText(language as any).showing(indexOfFirstItem + 1, Math.min(indexOfLastItem, holidays.length), holidays.length)}
                     </div>
-                  ))
-                ) : (
-                  <p className="text-center text-gray-500">ไม่มีข้อมูลวันหยุด</p>
-                )}
-              </div>
-            )}
+                   </>
+                 ) : (
+                   <p className="text-xl text-center text-gray-500">{uiText(language as any).noData}</p>
+                 )}
+               </div>
+             )}
           </>
         )}
       </div>

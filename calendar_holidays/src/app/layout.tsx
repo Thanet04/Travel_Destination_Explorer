@@ -15,6 +15,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Holiday Calendar",
   description: "Holiday Calendar",
+  icons: {
+    icon: "/icon.png",
+  },
 };
 
 export default function RootLayout({

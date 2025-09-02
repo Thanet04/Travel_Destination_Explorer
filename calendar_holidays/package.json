@@ -11,6 +11,8 @@
   "dependencies": {
     "@fullcalendar/core": "^6.1.19",
     "@fullcalendar/react": "^6.1.19",
+    "google-translate-api": "^2.3.0",
+    "google-translate-api-x": "^10.7.2",
     "next": "15.4.6",
     "react": "19.1.0",
     "react-dom": "19.1.0"
