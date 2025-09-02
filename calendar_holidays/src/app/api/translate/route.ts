@@ -14,11 +14,11 @@ export async function POST(request: Request) {
 
     const { default: translate } = await import("google-translate-api-x");
 
-    const translations = await Promise.all(
-      texts.map(async (t) => {
+    const translations: string[] = await Promise.all(
+      texts.map(async (t: string): Promise<string> => {
         try {
-          const res: any = await translate(t || "", { to });
-          return res?.text ?? "";
+          const res = await translate(t || "", { to });
+          return (res as { text?: string }).text ?? "";
         } catch {
           return t || "";
         }
@@ -26,9 +26,9 @@ export async function POST(request: Request) {
     );
 
     return NextResponse.json({ translations });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json(
-      { error: error?.message ?? "Translation error" },
+      { error: (error as { message?: string })?.message ?? "Translation error" },
       { status: 500 }
     );
   }
