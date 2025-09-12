@@ -210,7 +210,7 @@ export default function Main() {
                     ? "bg-white text-black border-gray-300 hover:bg-gray-100"
                     : "bg-gray-800 text-white border-gray-600 hover:bg-gray-700"
                   }`}  >
-                {year}
+                {language === "TH" ? year + 543 : year}
                 <svg className="w-3 h-3 ml-2" fill="none" stroke="currentColor"  viewBox="0 0 24 24" >
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                 </svg>
@@ -249,6 +249,7 @@ export default function Main() {
                setLoading(false);
                setViewMode("calendar");
                setCurrentPage(1);
+               setYear(new Date().getFullYear());
              }}
            >
             {uiText(language).clear}
@@ -288,16 +289,26 @@ export default function Main() {
           <>
             {viewMode === "calendar" ? (
               <FullCalendar
-                plugins={[dayGridPlugin, interactionPlugin]}
-                locales={[thLocale]}
-                locale={language === "TH" ? "th" : "en"}
-                headerToolbar={{ left: "prev,next today", center: "title", right: "dayGridMonth,dayGridWeek" }}
-                buttonText={calendarButtonText(language)}
-                initialView="dayGridMonth"
-                events={holidays}
-                height="auto"
-              />
-                         ) : (
+              key={`${year}-${language}`}
+              plugins={[dayGridPlugin, interactionPlugin]}
+              locales={[thLocale]}
+              locale={language === "TH" ? "th" : "en"}
+              headerToolbar={{
+                left: "prev,next today",
+                center: "title",
+                right: "dayGridMonth,dayGridWeek"
+              }}
+              buttonText={calendarButtonText(language)}
+              initialView="dayGridMonth"
+              events={holidays}
+              height="auto"
+              initialDate={new Date(`${year}-01-01`)}
+              titleFormat={{
+                year: language === "TH" ? "numeric" : "numeric",
+                month: "long"
+              }}
+            />            
+                ) : (
                <div className="mt-6">
                  {holidays.length > 0 ? (
                    <>
