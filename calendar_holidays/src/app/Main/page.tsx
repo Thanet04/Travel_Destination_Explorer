@@ -21,6 +21,8 @@ export default function Main() {
   const [showCountryDropdown, setShowCountryDropdown] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
 
   const years = Array.from({ length: 6 }, (_, i) => 2023 + i);
 
@@ -91,6 +93,7 @@ export default function Main() {
   useEffect(() => {
     fetchHolidays();
   }, [fetchHolidays]);
+
   useEffect(() => {
     const updateLanguage = async () => {
       if (rawHolidays.length === 0) return;
@@ -109,28 +112,27 @@ export default function Main() {
     fetchHolidays();
   };
 
-
+  useEffect(() => {
+      const handleClickOutside = (event: MouseEvent) => {
+        if (ref.current && !ref.current.contains(event.target as Node)) {
+          setOpen(false);
+        }
+      };
+      document.addEventListener("mousedown", handleClickOutside);
+      return () => document.removeEventListener("mousedown", handleClickOutside);
+    }, []);
 
   return (
-    <div
-      className={
+    <div className={
         theme === "dark"
           ? "bg-gray-900 text-white min-h-screen"
           : "bg-white text-black min-h-screen"
-      }
-    >
-      <Navbar
-        theme={theme}
-        setTheme={setTheme}
-        language={language}
-        setLanguage={setLanguage}
-      />
+      } >
+      <Navbar theme={theme} setTheme={setTheme} language={language} setLanguage={setLanguage} />
 
       <div className="w-full max-w-5xl mx-auto px-4 py-6 space-y-6">
-        <form
-          onSubmit={handleSubmit}
-          className="flex flex-col md:flex-row gap-3 justify-end"
-        >
+        <form onSubmit={handleSubmit}
+          className="flex flex-col md:flex-row gap-3 justify-end" >
 
            <div ref={countrySearchRef} className="relative country-search">
              <input
@@ -154,11 +156,20 @@ export default function Main() {
                    setShowCountryDropdown(false);
                  }
                }}
-               className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 w-full md:w-64"
+               className={`
+                px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 w-full md:w-64
+                ${theme === "light"
+                  ? "bg-white text-black placeholder-gray-400 border-gray-300"
+                  : "bg-gray-800 text-white placeholder-gray-400 border-gray-600"
+                }
+              `}
              />
 
              {showCountryDropdown && (
-               <div className="absolute z-10 w-full mt-1 bg-white dark:bg-gray-800 border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+               <div  className={`
+                absolute z-10 w-full mt-1 border rounded-lg shadow-lg max-h-60 overflow-y-auto
+                ${theme === "light" ? "bg-white border-gray-300" : "bg-gray-800 border-gray-600 text-white"}
+              `}>
                  {(searchTerm ? filteredCountries : countries).length > 0 ? (
                    (searchTerm ? filteredCountries : countries).map((country: Country) => (
                      <div
@@ -169,7 +180,13 @@ export default function Main() {
                           language === "TH" ? country.nameThai : country.name
                         )
                       }
-                       className="px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer border-b border-gray-200 dark:border-gray-600 last:border-b-0"
+                      className={`
+                        px-4 py-2 cursor-pointer border-b last:border-b-0
+                        ${theme === "light"
+                          ? "hover:bg-gray-100 border-gray-200 text-gray-700"
+                          : "hover:bg-gray-700 border-gray-600 text-gray-200"
+                        }
+                      `}
                      >
                        <div className="font-medium">{country.code}</div>
                        <div className="text-sm text-gray-600 dark:text-gray-400">
@@ -178,7 +195,7 @@ export default function Main() {
                      </div>
                    ))
                  ) : (
-                   <div className="px-4 py-2 text-gray-500 dark:text-gray-400">
+                   <div className={`px-4 py-2 ${theme === "light" ? "text-gray-500" : "text-gray-400"}`}>
                      {uiText(language).noCountry}
                    </div>
                  )}
@@ -186,21 +203,45 @@ export default function Main() {
              )}
            </div>
 
-          <select
-            value={year}
-            onChange={(e) => setYear(Number(e.target.value))}
-            className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+           <div className="relative inline-block" ref={ref}>
+            <button type="button" onClick={() => setOpen(!open)}
+                className={`px-4 py-2 rounded-lg border font-medium inline-flex items-center justify-between w-32
+                  ${theme === "light"
+                    ? "bg-white text-black border-gray-300 hover:bg-gray-100"
+                    : "bg-gray-800 text-white border-gray-600 hover:bg-gray-700"
+                  }`}  >
+                {year}
+                <svg className="w-3 h-3 ml-2" fill="none" stroke="currentColor"  viewBox="0 0 24 24" >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
 
-            <button 
-             type="button"
-             className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700" 
+              {open && (
+                <div className={`
+                  absolute mt-1 rounded-lg shadow-sm w-32 overflow-hidden z-10
+                  ${theme === "light" ? "bg-white text-black" : "bg-gray-700 text-white"}
+                `}>
+                  <ul className="py-1 text-sm">
+                    {years.map((y) => (
+                      <li key={y}>
+                        <button
+                        type="button"
+                          className={`
+                            w-full text-left px-4 py-2 cursor-pointer
+                            ${theme === "light" ? "hover:bg-gray-100" : "hover:bg-gray-600"}
+                          `}
+                          onClick={() => { setYear(y); setOpen(false); }}
+                        >
+                          {y}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            <button  type="button" className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700" 
              onClick={() => {
                setSearchTerm("");
                setShowCountryDropdown(false);
@@ -213,10 +254,7 @@ export default function Main() {
             {uiText(language).clear}
            </button>  
 
-           <button
-             type="submit"
-             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-           >
+           <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700" >
             {uiText(language).search}
            </button>
         </form>
